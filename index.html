@@ -1,1 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arena Soundboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --goal: #dc2626;
+      --organ: #2563eb;
+      --sfx: #d97706;
+      --music: #059669;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      max-width: 1200px;
+      margin: 0 auto;
+      user-select: none;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel);
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    h1 { font-size: 1.25rem; letter-spacing: 0.5px; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .vol-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.05s ease, filter 0.15s ease;
+    }
+
+    button:active { transform: scale(0.97); }
+    button:hover { filter: brightness(1.1); }
+
+    .btn-stop {
+      background: var(--danger);
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .btn-fade {
+      background: #475569;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+    }
+
+    .section-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin: 18px 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 12px;
+    }
+
+    .pad {
+      position: relative;
+      height: 110px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-start;
+      text-align: left;
+      border: 1px solid rgba(255,255,255,0.12);
+      box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    }
+
+    .pad.playing {
+      outline: 3px solid #facc15;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.5); }
+      50% { box-shadow: 0 0 16px 4px rgba(250, 204, 21, 0.3); }
+    }
+
+    .pad-label { font-size: 0.95rem; line-height: 1.25; word-break: break-word; }
+    .pad-key {
+      font-size: 0.72rem;
+      background: rgba(0,0,0,0.35);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: rgba(255,255,255,0.85);
+    }
+
+    .cat-goal { background: var(--goal); }
+    .cat-organ { background: var(--organ); }
+    .cat-sfx { background: var(--sfx); }
+    .cat-music { background: var(--music); }
+    .cat-empty {
+      background: var(--panel);
+      border: 2px dashed var(--border);
+      color: var(--muted);
+    }
+
+    .upload-btn {
+      background: var(--accent);
+      color: #0f172a;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+    }
+
+    .now-playing {
+      font-size: 0.85rem;
+      color: var(--accent);
+      min-height: 1.2em;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>HOCKEY ARENA SOUNDBOARD</h1>
+      <div class="now-playing" id="status">Ready</div>
+    </div>
+
+    <div class="controls">
+      <div class="vol-group">
+        <label for="masterVol">Master</label>
+        <input type="range" id="masterVol" min="0" max="1" step="0.02" value="0.85" />
+      </div>
+      <button class="btn-fade" onclick="fadeOutAll()">Fade Out (2s)</button>
+      <button class="btn-stop" onclick="stopAll()">STOP ALL [ESC]</button>
+    </div>
+  </header>
+
+  <div class="section-title">Built-In Arena Triggers (Instant Synth)</div>
+  <div class="grid" id="synthGrid"></div>
+
+  <div class="section-title">
+    <span>Game Music & Custom Audio Pads</span>
+    <label class="upload-btn" style="cursor:pointer; border-radius:6px; font-weight:700;">
+      + Load Local Audio Files
+      <input type="file" id="fileInput" accept="audio/*" multiple hidden />
+    </label>
+  </div>
+  <div class="grid" id="audioGrid"></div>
+
+  <script>
+    // =========================================================
+    // 1. YOUR TRACKS (Pointed to main repository folder)
+    // =========================================================
+    const PRESET_TRACKS = [
+      { label: "0 Imperial Song from Star Wars", src: "0 Imperial Song from Star Wars.mp3", category: "sfx", key: "Q" },
+      { label: "0 other team Funeral", src: "0 other team Funeral.mp3", category: "organ", key: "W" },
+      { label: "1.0 I Wanna Drive A Zamboni", src: "1.0 I Wanna Drive A Zamboni .mp3", category: "music", key: "E" },
+      { label: "1.2 good old hockey game", src: "1.2 good old hockey game.mp3", category: "music", key: "R" },
+      { label: "1.3 Start Song Thunderstruck", src: "1.3 Start Song Thunderstruck.mp3", category: "goal", key: "A" },
+      { label: "2 Lets get ready to rumble", src: "2 Lets get ready to rumble.mp3", category: "goal", key: "S" },
+      { label: "2 Pre Opening Face Off", src: "2 Pre Opening Face Off.mp3", category: "sfx", key: "D" },
+      { label: "3.0 Organ Lets Go team name", src: "3.0 Organ  Lets Go team name.mp3", category: "organ", key: "F" },
+      { label: "3.2 Organ Build Up", src: "3.2 Organ  Build Up.mp3", category: "organ", key: "Z" },
+      { label: "3.5 Pep Chant", src: "3.5 Pep Chant.mp3", category: "organ", key: "X" },
+      { label: "0.1 Brass Fanfare", src: "0.1 Brass Fanfare.mp3", category: "sfx", key: "H" },
+      { label: "0.2 Chumbawamba Tubthumping", src: "0.2 Chumbawamba Tubthumping.mp3", category: "music", key: "J" },
+      { label: "0.3 2 Unlimited Get Ready For This", src: "0.3 2 Unlimited Get Ready For This.mp3", category: "goal", key: "K" },
+      { label: "0.4 I Got The Power", src: "0.4 I Got The Power.mp3", category: "music", key: "L" },
+      { label: "0.6 I Came To Dance", src: "0.6 I Came To Dance.mp3", category: "music", key: "Y" },
+      { label: "0.7 organ riff", src: "0.7 organ riff.mp3", category: "organ", key: "U" },
+      { label: "1.2 Sweet Child O Mine", src: "1.2 Sweet Child O Mine .mp3", category: "music", key: "I" },
+      { label: "2 Yall Ready For This", src: "2 Yall Ready For This.mp3", category: "goal", key: "O" },
+      { label: "3.3 Organ Chant", src: "3.3 Organ Chant.mp3", category: "organ", key: "P" },
+      { label: "3.4 Organ Riffs", src: "3.4 Organ Riffs.mp3", category: "organ", key: "N" }
+    ];
+
+    const SYNTH_PADS = [
+      { id: "horn", label: "GOAL HORN", key: "1", cat: "cat-goal", action: playGoalHorn },
+      { id: "charge", label: "ORGAN: CHARGE!", key: "2", cat: "cat-organ", action: playChargeOrgan },
+      { id: "letsgo", label: "ORGAN: LET'S GO!", key: "3", cat: "cat-organ", action: playLetsGoOrgan },
+      { id: "buzzer", label: "PERIOD BUZZER", key: "4", cat: "cat-sfx", action: playBuzzer },
+      { id: "whistle", label: "REF WHISTLE", key: "5", cat: "cat-sfx", action: playWhistle },
+      { id: "siren", label: "PENALTY SIREN", key: "6", cat: "cat-goal", action: playSiren }
+    ];
+
+    let audioCtx = null;
+    let activeAudio = null;
+    let activePadEl = null;
+    let fadeInterval = null;
+    const keyMap = {};
+
+    const statusEl = document.getElementById("status");
+    const masterVolEl = document.getElementById("masterVol");
+    const synthGrid = document.getElementById("synthGrid");
+    const audioGrid = document.getElementById("audioGrid");
+
+    function getCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    // Build Built-in Synth Pads
+    SYNTH_PADS.forEach(pad => {
+      const btn = document.createElement("button");
+      btn.className = `pad ${pad.cat}`;
+      btn.innerHTML = `<span class="pad-label">${pad.label}</span><span class="pad-key">KEY: ${pad.key}</span>`;
+      btn.onclick = () => {
+        setStatus(`Triggered: ${pad.label}`);
+        pad.action();
+      };
+      synthGrid.appendChild(btn);
+      keyMap[pad.key.toLowerCase()] = () => btn.click();
+    });
+
+    // Build Preset Audio Pads + Extra Empty Slots
+    const totalSlots = Math.max(24, PRESET_TRACKS.length + 2);
+    const slotKeys = ["Q", "W", "E", "R", "A", "S", "D", "F", "Z", "X", "H", "J", "K", "L", "Y", "U", "I", "O", "P", "N", "C", "V", "B", "M"];
+
+    for (let i = 0; i < totalSlots; i++) {
+      const track = PRESET_TRACKS[i];
+      const key = track?.key || slotKeys[i] || "";
+      createAudioPad(track, key, i);
+    }
+
+    function createAudioPad(track, key, index) {
+      const btn = document.createElement("button");
+      btn.dataset.index = index;
+
+      if (track) {
+        assignTrackToPad(btn, track.label, track.src, track.category || "music", key);
+      } else {
+        btn.className = "pad cat-empty";
+        btn.innerHTML = `<span class="pad-label">+ Load Audio</span><span class="pad-key">${key ? "KEY: " + key : "CLICK TO ADD"}</span>`;
+        btn.onclick = () => pickSingleFile(btn, key);
+      }
+
+      audioGrid.appendChild(btn);
+      if (key) keyMap[key.toLowerCase()] = () => btn.click();
+    }
+
+    function assignTrackToPad(btn, label, src, category, key) {
+      btn.className = `pad cat-${category}`;
+      btn.innerHTML = `<span class="pad-label">${label}</span><span class="pad-key">${key ? "KEY: " + key : "AUDIO"}</span>`;
+      btn.onclick = () => toggleAudioTrack(btn, label, src);
+    }
+
+    function pickSingleFile(btn, key) {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "audio/*";
+      input.onchange = e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const cleanName = file.name.replace(/\.[^/.]+$/, "");
+        assignTrackToPad(btn, cleanName, url, "music", key);
+      };
+      input.click();
+    }
+
+    // Bulk File Loader
+    document.getElementById("fileInput").addEventListener("change", e => {
+      const files = Array.from(e.target.files);
+      const emptyPads = Array.from(audioGrid.querySelectorAll(".cat-empty"));
+
+      files.forEach((file, idx) => {
+        const url = URL.createObjectURL(file);
+        const cleanName = file.name.replace(/\.[^/.]+$/, "");
+
+        if (emptyPads[idx]) {
+          const keyText = emptyPads[idx].querySelector(".pad-key").textContent.replace("KEY: ", "");
+          const key = keyText.length === 1 ? keyText : "";
+          assignTrackToPad(emptyPads[idx], cleanName, url, "music", key);
+        } else {
+          const nextIdx = audioGrid.children.length;
+          const key = slotKeys[nextIdx] || "";
+          createAudioPad({ label: cleanName, src: url, category: "music", key }, key, nextIdx);
+        }
+      });
+    });
+
+    // Audio Playback Engine (Instant cutoff for puck drops)
+    function toggleAudioTrack(btn, label, src) {
+      clearInterval(fadeInterval);
+
+      if (activePadEl === btn && activeAudio && !activeAudio.paused) {
+        stopAll();
+        return;
+      }
+
+      stopAll();
+
+      activeAudio = new Audio(encodeURI(src));
+      activeAudio.volume = parseFloat(masterVolEl.value);
+      activePadEl = btn;
+      btn.classList.add("playing");
+      setStatus(`Playing: ${label}`);
+
+      activeAudio.play().catch(err => {
+        setStatus(`Missing file for: ${label}`);
+        console.error(err);
+      });
+
+      activeAudio.onended = () => {
+        btn.classList.remove("playing");
+        activeAudio = null;
+        activePadEl = null;
+        setStatus("Ready");
+      };
+    }
+
+    function stopAll() {
+      clearInterval(fadeInterval);
+      if (activeAudio) {
+        activeAudio.pause();
+        activeAudio.currentTime = 0;
+        activeAudio = null;
+      }
+      if (activePadEl) {
+        activePadEl.classList.remove("playing");
+        activePadEl = null;
+      }
+      setStatus("Stopped — Ready");
+    }
+
+    function fadeOutAll() {
+      if (!activeAudio || activeAudio.paused) return;
+      clearInterval(fadeInterval);
+      setStatus("Fading out...");
+      const step = activeAudio.volume / 20;
+      fadeInterval = setInterval(() => {
+        if (!activeAudio) return clearInterval(fadeInterval);
+        if (activeAudio.volume - step > 0.02) {
+          activeAudio.volume -= step;
+        } else {
+          stopAll();
+        }
+      }, 100);
+    }
+
+    masterVolEl.addEventListener("input", () => {
+      if (activeAudio) activeAudio.volume = parseFloat(masterVolEl.value);
+    });
+
+    // Keyboard Shortcuts
+    document.addEventListener("keydown", e => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.key === "Escape" || e.key === " ") {
+        e.preventDefault();
+        stopAll();
+        return;
+      }
+      const fn = keyMap[e.key.toLowerCase()];
+      if (fn) fn();
+    });
+
+    // =========================================================
+    // BUILT-IN WEB AUDIO SYNTHS (No external files required)
+    // =========================================================
+    function playGoalHorn() {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      const dur = 2.6;
+      const freqs = [146.83, 185.00, 220.00];
+
+      freqs.forEach(f => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(f * 0.96, now);
+        osc.frequency.exponentialRampToValueAtTime(f, now + 0.12);
+
+        gain.gain.setValueAtTime(0.01, now);
+        gain.gain.linearRampToValueAtTime(0.22 * masterVolEl.value, now + 0.08);
+        gain.gain.setValueAtTime(0.22 * masterVolEl.value, now + dur - 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      });
+    }
+
+    function playBuzzer() {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      const dur = 1.6;
+      [98, 103.8].forEach(f => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.3 * masterVolEl.value, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      });
+    }
+
+    function playWhistle() {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const gain = ctx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(2850, now);
+      lfo.frequency.value = 38;
+      lfoGain.gain.value = 140;
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      gain.gain.setValueAtTime(0.25 * masterVolEl.value, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      lfo.start(now);
+      osc.start(now);
+      lfo.stop(now + 0.75);
+      osc.stop(now + 0.75);
+    }
+
+    function playSiren() {
+      const ctx = getCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.linearRampToValueAtTime(780, now + 0.7);
+      osc.frequency.linearRampToValueAtTime(420, now + 1.4);
+
+      gain.gain.setValueAtTime(0.28 * masterVolEl.value, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.45);
+    }
+
+    function playOrganNotes(notes) {
+      const ctx = getCtx();
+      let t = ctx.currentTime;
+      notes.forEach(([freq, len]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "square";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.14 * masterVolEl.value, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + len * 0.95);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + len);
+        t += len;
+      });
+    }
+
+    function playChargeOrgan() {
+      playOrganNotes([
+        [392.00, 0.14], [523.25, 0.14], [659.25, 0.14],
+        [783.99, 0.28], [659.25, 0.14], [783.99, 0.55]
+      ]);
+    }
+
+    function playLetsGoOrgan() {
+      playOrganNotes([
+        [523.25, 0.22], [523.25, 0.14], [523.25, 0.22],
+        [440.00, 0.18], [523.25, 0.45]
+      ]);
+    }
+  </script>
+</body>
+</html>
